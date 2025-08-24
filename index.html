@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Digital Journal — Vanilla JS</title>
+  <!-- Tailwind via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <meta name="description" content="A responsive blog grid with category filters, search, and pagination built in plain HTML/CSS/JS (no React)." />
+  <style>
+    /* Focus ring for better accessibility */
+    :focus-visible { outline: 3px solid rgba(59,130,246,0.7); outline-offset: 2px; }
+    /* Smooth hover shadow for cards */
+    .card { transition: box-shadow .2s ease, transform .15s ease; }
+    .card:hover { box-shadow: 0 10px 20px rgba(0,0,0,.08); transform: translateY(-2px); }
+  </style>
+</head>
+<body class="min-h-screen bg-gray-50 text-gray-800 antialiased">
+  <div class="max-w-6xl mx-auto p-6">
+
+    <!-- Header with Banner Background -->
+    <header 
+      class="relative text-center mb-8 rounded-2xl overflow-hidden shadow-md"
+      style="height: 250px;"
+    >
+      <!-- Background Image -->
+      <img src="https://i.pinimg.com/736x/6b/ff/7c/6bff7ce3d0f9d7fb95f4fa5e3b3fa110.jpg" 
+           alt="Header Background" 
+           class="absolute inset-0 w-full h-full object-cover" />
+      <!-- Overlay -->
+      <div class="absolute inset-0 bg-black bg-opacity-50"></div>
+
+      <!-- Text Content -->
+      <div class="relative z-10 flex flex-col justify-center items-center h-full">
+        <h1 class="text-4xl font-bold text-white drop-shadow-lg">My Digital Journal</h1>
+        <p class="text-gray-200 mt-2 text-lg drop-shadow">Sharing thoughts, travels & ideas</p>
+      </div>
+    </header>
+
+    <!-- Controls -->
+    <section class="mb-6">
+      <!-- Category Filter -->
+      <div id="categoryBar" class="flex justify-center gap-2 sm:gap-3 mb-4 flex-wrap"></div>
+
+      <!-- Search Input -->
+      <div class="flex justify-center">
+        <label for="searchInput" class="sr-only">Search posts</label>
+        <input id="searchInput" type="text" placeholder="Search posts by title, category or description..." class="w-full max-w-xl border border-gray-300 rounded-full px-4 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      </div>
+    </section>
+
+    <!-- Blog Grid -->
+    <section>
+      <div id="grid" class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"></div>
+      <p id="emptyState" class="hidden text-center col-span-full text-gray-500 py-12">No posts found.</p>
+    </section>
+
+    <!-- Pagination -->
+    <nav id="pagination" class="flex justify-center mt-8 gap-2" role="navigation" aria-label="Pagination"></nav>
+  </div>
+
+  <script>
+    // ===== Dummy Blog Posts =====
+    const blogPosts = [
+      { id: 1, title: "Exploring React Hooks", category: "Tech", date: "Aug 15, 2025", description: "A beginner-friendly guide to understanding React Hooks.", image: "https://i.pinimg.com/736x/6b/7e/60/6b7e60691c4aad9d0b4546c349d73bc0.jpg" },
+      { id: 2, title: "My Trip to Italy", category: "Travel", date: "Aug 10, 2025", description: "Sharing highlights and memories from my Italy trip.", image: "https://tse3.mm.bing.net/th/id/OIP.6CXAWzU3JBBbs0FOSQSemwHaEK?r=0&rs=1&pid=ImgDetMain&o=7&rm=3" },
+      { id: 3, title: "Top 10 Healthy Recipes", category: "Food", date: "Aug 05, 2025", description: "Easy and healthy recipes to add to your daily meals.", image: "https://i.pinimg.com/1200x/45/63/32/456332c909f732da36000118c44943ab.jpg" },
+      { id: 4, title: "AI in Everyday Life", category: "Tech", date: "Aug 01, 2025", description: "How AI tools are shaping our daily activities.", image: "https://i.pinimg.com/1200x/24/11/bd/2411bdaf3f02fa3b6c48fc9e8fcd6366.jpg" },
+      { id: 5, title: "Backpacking in the Mountains", category: "Travel", date: "Jul 28, 2025", description: "A thrilling backpacking adventure in the mountains.", image: "https://i.pinimg.com/1200x/29/ca/f5/29caf56147d5362d867d60542df7526b.jpg" },
+      { id: 6, title: "Morning Routines for Success", category: "Lifestyle", date: "Jul 20, 2025", description: "Simple lifestyle habits that improve your mornings.", image: "https://i.pinimg.com/736x/52/6a/c7/526ac7ce1c64b6b3e120122fd3cc8909.jpg" },
+      { id: 7, title: "Effective Study Techniques", category: "Education", date: "Jul 15, 2025", description: "Proven methods to study smarter, not harder.", image: "https://i.pinimg.com/736x/e7/af/c7/e7afc7833290f90f46deb42a86174006.jpg" },
+      { id: 8, title: "The Power of Music Therapy", category: "Music", date: "Jul 10, 2025", description: "How music can heal, inspire, and motivate your life.", image: "https://i.pinimg.com/1200x/a2/14/fc/a214fc91be617460510e5e215fe6c420.jpg" },
+    ];
+
+    // ===== State =====
+    let state = { category: 'All', searchTerm: '', currentPage: 1, postsPerPage: 3 };
+
+    // ===== Elements =====
+    const categoryBar = document.getElementById('categoryBar');
+    const searchInput = document.getElementById('searchInput');
+    const grid = document.getElementById('grid');
+    const emptyState = document.getElementById('emptyState');
+    const pagination = document.getElementById('pagination');
+
+    // ===== Categories (derived) =====
+    const allCategories = ['All', ...Array.from(new Set(blogPosts.map(p => p.category)))];
+
+    function renderCategories() {
+      categoryBar.innerHTML = '';
+      allCategories.forEach(cat => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-4 py-2 rounded-full border text-sm ${state.category === cat ? 'bg-blue-600 text-white border-blue-600' : 'bg-white hover:bg-gray-50 border-gray-300'}`;
+        btn.textContent = cat;
+        btn.setAttribute('aria-pressed', String(state.category === cat));
+        btn.addEventListener('click', () => {
+          state.category = cat; state.currentPage = 1; render();
+        });
+        categoryBar.appendChild(btn);
+      });
+    }
+
+    // ===== Filtering =====
+    function filterPosts() {
+      const term = state.searchTerm.trim().toLowerCase();
+      return blogPosts.filter(post => {
+        const inCategory = state.category === 'All' || post.category === state.category;
+        if (!inCategory) return false;
+        if (!term) return true;
+        const hay = `${post.title} ${post.category} ${post.description}`.toLowerCase();
+        return hay.includes(term);
+      });
+    }
+
+    // ===== Pagination helpers =====
+    function paginate(items) {
+      const start = (state.currentPage - 1) * state.postsPerPage;
+      const end = start + state.postsPerPage;
+      return items.slice(start, end);
+    }
+
+    // ===== Grid render =====
+    function renderGrid(items) {
+      grid.innerHTML = '';
+      if (items.length === 0) {
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+      items.forEach(post => {
+        const card = document.createElement('article');
+        card.className = 'card bg-white rounded-2xl overflow-hidden shadow-md';
+        card.innerHTML = `
+          <img src="${post.image}" alt="${post.title}" class="w-full h-40 object-cover" loading="lazy" />
+          <div class="p-4">
+            <p class="text-sm text-gray-500">${post.date} · ${post.category}</p>
+            <h2 class="text-xl font-semibold mt-2 mb-2">${post.title}</h2>
+            <p class="text-gray-600 text-sm">${post.description}</p>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    // ===== Pagination render =====
+    function renderPagination(totalItems) {
+      pagination.innerHTML = '';
+      const totalPages = Math.ceil(totalItems / state.postsPerPage) || 1;
+
+      if (totalPages <= 1) return;
+
+      // Prev
+      const prevBtn = document.createElement('button');
+      prevBtn.className = 'rounded-full w-10 h-10 border bg-white hover:bg-gray-50 disabled:opacity-40';
+      prevBtn.textContent = '‹';
+      prevBtn.disabled = state.currentPage === 1;
+      prevBtn.addEventListener('click', () => { state.currentPage = Math.max(1, state.currentPage - 1); render(); });
+      pagination.appendChild(prevBtn);
+
+      // Page numbers (compact if many)
+      const windowSize = 5;
+      const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
+      let start = Math.max(1, state.currentPage - Math.floor(windowSize/2));
+      let end = Math.min(totalPages, start + windowSize - 1);
+      if (end - start + 1 < windowSize) start = Math.max(1, end - windowSize + 1);
+
+      if (start > 1) pagination.appendChild(makeEllipsis(1));
+      for (let p = start; p <= end; p++) pagination.appendChild(makePageBtn(p));
+      if (end < totalPages) pagination.appendChild(makeEllipsis(totalPages));
+
+      // Next
+      const nextBtn = document.createElement('button');
+      nextBtn.className = 'rounded-full w-10 h-10 border bg-white hover:bg-gray-50 disabled:opacity-40';
+      nextBtn.textContent = '›';
+      nextBtn.disabled = state.currentPage === totalPages;
+      nextBtn.addEventListener('click', () => { state.currentPage = Math.min(totalPages, state.currentPage + 1); render(); });
+      pagination.appendChild(nextBtn);
+
+      function makePageBtn(p) {
+        const b = document.createElement('button');
+        b.className = `rounded-full w-10 h-10 border ${p === state.currentPage ? 'bg-blue-600 text-white border-blue-600' : 'bg-white hover:bg-gray-50'}`;
+        b.textContent = p;
+        b.setAttribute('aria-current', p === state.currentPage ? 'page' : 'false');
+        b.addEventListener('click', () => { state.currentPage = p; render(); });
+        return b;
+      }
+      function makeEllipsis(targetPage) {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex items-center gap-2';
+        const dots = document.createElement('span');
+        dots.textContent = '…';
+        dots.className = 'px-2 text-gray-500 select-none';
+        wrap.appendChild(makePageBtn(targetPage));
+        wrap.appendChild(dots);
+        return wrap;
+      }
+    }
+
+    // ===== Main render =====
+    function render() {
+      const filtered = filterPosts();
+      const pageItems = paginate(filtered);
+      renderGrid(pageItems);
+      renderPagination(filtered.length);
+    }
+
+    // ===== Events =====
+    searchInput.addEventListener('input', (e) => {
+      state.searchTerm = e.target.value;
+      state.currentPage = 1;
+      render();
+    });
+
+    // ===== Init =====
+    renderCategories();
+    render();
+  </script>
+</body>
+</html>
